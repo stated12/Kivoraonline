@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import { authClient, currentUser } from "./supabase-server";
 export type Profile = { id: string; email: string; verified: boolean; full_name: string | null; phone: string | null; roles: string[]; suspended: boolean };
+export const mfaOff = () => (process.env.ADMIN_MFA || "").trim().toLowerCase() === "off";
 const ownerEmail = () => (process.env.OWNER_EMAIL || "").trim().toLowerCase();
 /** Signed-in user plus roles. First sign-in creates the profile. The one-time owner bootstrap runs only for OWNER_EMAIL, only after the email is verified, and only while no super admin exists. No password lives anywhere in code. */
 export async function getProfile(): Promise<Profile | null> {
@@ -18,6 +19,7 @@ export const can = (p: Profile, ...roles: string[]) => p.roles.includes("super_a
 /** Staff pages: needs a staff role AND a second factor in this session (aal2). Hiding a link is not access control, so every admin page and action calls this. */
 export async function requireStaff(next: string, ...roles: string[]): Promise<Profile> {
   const p = await requireUser(next); if (!isStaff(p) || (roles.length && !can(p, ...roles))) redirect("/");
+  if (mfaOff()) return p; // temporary owner switch: ADMIN_MFA=off in Vercel. Turn it back on before real money flows.
   const { data } = await (await authClient()).auth.mfa.getAuthenticatorAssuranceLevel();
   if (data?.currentLevel !== "aal2") redirect("/account/security?need=mfa&next=" + encodeURIComponent(next));
   return p;
