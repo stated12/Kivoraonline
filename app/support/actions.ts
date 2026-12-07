@@ -6,7 +6,6 @@ import { allow } from "@/lib/ratelimit";
 import { clean, cleanLong } from "@/lib/format";
 
 const UUID = /^[0-9a-f-]{36}$/i, CATS = ["booking", "payment", "refund", "cancellation", "safety", "account", "other"];
-export const TICKET_CATS = CATS;
 export async function createTicket(fd: FormData) {
   const p = await requireUser("/support/new"), subject = clean(fd.get("subject"), 140), body = cleanLong(fd.get("body"), 4000), category = clean(fd.get("category"), 20), bk = clean(fd.get("booking"), 40);
   const back = "/support/new" + (UUID.test(bk) ? `?booking=${bk}` : ""), err = (e: string): never => redirect(back + (back.includes("?") ? "&" : "?") + "e=" + e);
