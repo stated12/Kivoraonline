@@ -1,0 +1,32 @@
+-- Part 2 of 5: destinations, properties, rooms, rates, inventory, providers.
+create table if not exists tv_destinations (id uuid primary key default gen_random_uuid(), slug text not null unique, name text not null, country text not null, region text, lat double precision, lng double precision, intro text, hero_path text, published boolean not null default false, created_at timestamptz not null default now());
+create table if not exists tv_properties (
+  id uuid primary key default gen_random_uuid(), supplier_id uuid not null references tv_suppliers(id), slug text not null unique,
+  name text not null, type text not null check (type in ('hotel','resort','guesthouse','hostel','homestay','villa','apartment')), star_rating int check (star_rating between 1 and 5),
+  description text, address text not null, city text not null, state text, country text not null default 'IN', destination_id uuid references tv_destinations(id), lat double precision, lng double precision,
+  phone text, timezone text not null default 'Asia/Kolkata', checkin_time time not null default '14:00', checkout_time time not null default '11:00',
+  currency text not null default 'INR' check (currency = 'INR'), tax_percent numeric(5,2) not null default 0 check (tax_percent between 0 and 40),
+  booking_mode text not null default 'request' check (booking_mode in ('instant','request')),
+  cancel_policy text not null default 'moderate' check (cancel_policy in ('flexible','moderate','strict','non_refundable')),
+  child_policy text, house_rules text, amenities text[] not null default '{}', direct_deal text, direct_deal_terms text,
+  status text not null default 'draft' check (status in ('draft','submitted','published','rejected','paused')), review_note text, reviewed_by uuid, reviewed_at timestamptz,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create index if not exists tv_prop_list on tv_properties(status, country, city);
+create table if not exists tv_property_media (id uuid primary key default gen_random_uuid(), property_id uuid not null references tv_properties(id) on delete cascade, path text not null, caption text, alt text, rights_confirmed boolean not null default false, sort int not null default 0, created_at timestamptz not null default now());
+create table if not exists tv_room_types (id uuid primary key default gen_random_uuid(), property_id uuid not null references tv_properties(id) on delete cascade, name text not null, description text, max_adults int not null default 2 check (max_adults between 1 and 12), max_guests int not null default 2 check (max_guests between 1 and 20), beds text, size_sqm int, amenities text[] not null default '{}', units int not null default 1 check (units between 1 and 500), accessible boolean not null default false, active boolean not null default true, created_at timestamptz not null default now());
+create table if not exists tv_rate_plans (id uuid primary key default gen_random_uuid(), room_type_id uuid not null references tv_room_types(id) on delete cascade, name text not null, meal_plan text not null default 'room_only' check (meal_plan in ('room_only','breakfast','half_board','full_board')), cancel_policy text check (cancel_policy in ('flexible','moderate','strict','non_refundable')), active boolean not null default true, created_at timestamptz not null default now());
+create table if not exists tv_rates (rate_plan_id uuid not null references tv_rate_plans(id) on delete cascade, day date not null, price_minor bigint not null check (price_minor >= 0), min_stay int not null default 1 check (min_stay between 1 and 30), closed boolean not null default false, updated_at timestamptz not null default now(), primary key (rate_plan_id, day));
+create table if not exists tv_inventory (room_type_id uuid not null references tv_room_types(id) on delete cascade, day date not null, total int not null check (total >= 0), booked int not null default 0 check (booked >= 0), updated_at timestamptz not null default now(), primary key (room_type_id, day), check (booked <= total));
+create table if not exists tv_featured_placements (id uuid primary key default gen_random_uuid(), property_id uuid not null references tv_properties(id) on delete cascade, starts date not null, ends date not null, active boolean not null default true, note text, created_by uuid, created_at timestamptz not null default now());
+create table if not exists tv_saved_items (user_id uuid not null, property_id uuid not null references tv_properties(id) on delete cascade, created_at timestamptz not null default now(), primary key (user_id, property_id));
+create table if not exists tv_provider_connections (provider_key text primary key, category text not null, label text not null, route text not null, status text not null default 'not_started' check (status in ('not_started','awaiting_credentials','sandbox','live','disabled')), enabled boolean not null default false, markets text[] not null default '{}', last_health_at timestamptz, last_error text, notes text, updated_at timestamptz not null default now());
+create table if not exists tv_integration_logs (id bigserial primary key, provider_key text, level text not null default 'info', message text not null, correlation_id text, created_at timestamptz not null default now());
+insert into tv_provider_connections(provider_key, category, label, route) values
+ ('siteminder','Hotel connectivity','SiteMinder (SiteConnect / Channels Plus)','Channel manager, two-way rates, inventory and reservations'),
+ ('cloudbeds','Hotel connectivity','Cloudbeds APIs','PMS API'), ('staah','Hotel connectivity','STAAH','Channel manager'),
+ ('tbo','Hotel wholesale','TBO','Contracted wholesale fallback'), ('hotelbeds','Hotel wholesale','Hotelbeds','Contracted wholesale fallback'), ('webbeds','Hotel wholesale','WebBeds','Contracted wholesale fallback'), ('ratehawk','Hotel wholesale','RateHawk','Contracted wholesale fallback'),
+ ('duffel','Flights','Duffel','Authorised flights API'), ('travelport','Flights','Travelport','GDS'), ('sabre','Flights','Sabre','GDS'),
+ ('viator','Experiences','Viator','Affiliate or distribution partner'), ('tiqets','Experiences','Tiqets','Attractions partner'),
+ ('redbus','Bus','redBus','Partnership'), ('irctc_partner','Rail India','IRCTC-authorised partner (PSP/RSP)','Authorised distribution only. No scraping.'),
+ ('fleet_direct','Transfers and cars','Direct fleet operators','Direct supplier onboarding')
+on conflict (provider_key) do nothing;

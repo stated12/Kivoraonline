@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { requireStaff } from "@/lib/session";
+import { mediaUrl } from "@/lib/media";
+import { PROP_STATUS, policyName, todayIST } from "@/lib/travel";
+import { dayFmt } from "@/lib/format";
+import AdminNav from "@/components/AdminNav";
+import Flash from "@/components/Flash";
+import Submit from "@/components/Pending";
+import { decideProperty, featureAdd, featureRemove } from "../../actions";
+import { errMsg } from "../../msg";
+export const metadata = { title: "Review property", robots: { index: false } };
+export const dynamic = "force-dynamic";
+export default async function Property({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
+  const { id } = await params, sp = await searchParams; if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const p = await requireStaff("/admin/properties/" + id, "ops_admin");
+  const { data: pr } = await db().from("properties").select("*,suppliers(id,name,status)").eq("id", id).maybeSingle(); if (!pr) notFound();
+  const [{ data: media }, { data: rooms }, { data: feat }] = await Promise.all([db().from("property_media").select("*").eq("property_id", id).order("sort"), db().from("room_types").select("*,rate_plans(id,name,meal_plan,cancel_policy,active)").eq("property_id", id).order("created_at"), db().from("featured_placements").select("*").eq("property_id", id).order("starts", { ascending: false })]);
+  const row = (k: string, v: any) => v ? <div className="flex justify-between gap-3 py-1 text-sm"><dt className="text-muted">{k}</dt><dd className="text-right font-semibold break-words">{v}</dd></div> : null;
+  const today = todayIST();
+  return (<><AdminNav roles={p.roles} /><div className="wrap max-w-3xl py-6"><Link href="/admin/properties" className="text-sm underline">All properties</Link><h1 className="mt-1 text-3xl">{pr.name}</h1>
+    <div className="mt-2"><Flash err={errMsg(sp.e)} ok={sp.ok} /></div>
+    <div className="card mt-3 p-4"><p className="flex flex-wrap gap-2"><span className="chip">{PROP_STATUS[pr.status]}</span>{pr.suppliers?.status !== "approved" && <span className="chip chip-warn">Supplier {pr.suppliers?.status}</span>}</p>
+      <dl className="mt-2 divide-y divide-line">{row("Supplier", pr.suppliers ? <Link className="underline" href={"/admin/suppliers/" + pr.suppliers.id}>{pr.suppliers.name}</Link> : "")}{row("Type", pr.type)}{row("Address", `${pr.address}, ${pr.city}${pr.state ? ", " + pr.state : ""}, ${pr.country}`)}{row("Phone", pr.phone)}{row("Booking mode", pr.booking_mode)}{row("Cancellation", policyName(pr.cancel_policy))}{row("Tax", pr.tax_percent + "%")}{row("Check-in / out", `${String(pr.checkin_time).slice(0, 5)} / ${String(pr.checkout_time).slice(0, 5)}`)}{row("Amenities", (pr.amenities || []).join(", "))}{row("Direct deal", pr.direct_deal)}{row("Deal terms", pr.direct_deal_terms)}{row("Child policy", pr.child_policy)}{row("House rules", pr.house_rules)}{row("Last review note", pr.review_note)}</dl>
+      {pr.description && <p className="mt-3 whitespace-pre-line text-sm">{pr.description}</p>}{pr.status === "published" && <p className="mt-3 text-sm"><Link className="underline" href={"/stays/" + pr.slug}>View public page</Link></p>}</div>
+    <h2 className="mt-5 text-xl">Photos ({media?.length || 0})</h2><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{(media || []).map((m: any) => <figure key={m.id} className="card overflow-hidden text-xs">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={mediaUrl(m.path)} alt={m.alt || ""} className="aspect-[4/3] w-full object-cover" /><figcaption className="p-2">{m.rights_confirmed ? <span className="chip chip-ok">Rights confirmed</span> : <span className="chip chip-warn">Rights NOT confirmed</span>}{m.caption && <span className="mt-1 block text-muted">{m.caption}</span>}</figcaption></figure>)}{!media?.length && <p className="card col-span-full p-3 text-sm text-muted">No photos.</p>}</div>
+    <h2 className="mt-5 text-xl">Rooms and rate plans</h2><div className="mt-2 space-y-2">{(rooms || []).map((r: any) => <div key={r.id} className="card p-3 text-sm"><p className="font-bold">{r.name} <span className="text-muted font-normal">· {r.units} unit(s) · up to {r.max_guests} guests{r.active ? "" : " · inactive"}</span></p>{r.beds && <p className="text-muted">{r.beds}</p>}<ul className="mt-1 list-disc pl-5 text-muted">{(r.rate_plans || []).map((rp: any) => <li key={rp.id}>{rp.name} · {rp.meal_plan.replace(/_/g, " ")} · {rp.cancel_policy ? policyName(rp.cancel_policy) : "property policy"}{rp.active ? "" : " · inactive"}</li>)}</ul></div>)}{!rooms?.length && <p className="card p-3 text-sm text-muted">No room types yet.</p>}</div>
+    <form action={decideProperty} className="card mt-5 grid gap-2 p-4"><input type="hidden" name="id" value={pr.id} /><h2 className="text-xl">Decision</h2>
+      <label className="label" htmlFor="d">Outcome</label><select id="d" name="decision" className="input" defaultValue=""><option value="" disabled>Choose...</option><option value="publish">Publish</option><option value="reject">Reject (changes needed)</option><option value="pause">Pause</option></select>
+      <label className="label" htmlFor="n">Note to the supplier (required unless publishing)</label><textarea id="n" name="review_note" className="input" maxLength={1000} defaultValue={pr.review_note || ""} /><Submit pending="Saving...">Save decision</Submit></form>
+    <h2 className="mt-5 text-xl">Featured placements</h2><div className="mt-2 space-y-2">{(feat || []).map((f: any) => <div key={f.id} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span>{dayFmt(f.starts)} to {dayFmt(f.ends)} {f.ends < today ? <span className="chip">Ended</span> : f.starts > today ? <span className="chip">Scheduled</span> : <span className="chip chip-ok">Running</span>}{f.note && <span className="block text-muted">{f.note}</span>}</span><form action={featureRemove}><input type="hidden" name="id" value={f.id} /><Submit className="btn btn-line btn-sm" pending="Removing...">Remove</Submit></form></div>)}{!feat?.length && <p className="card p-3 text-sm text-muted">Not featured.</p>}</div>
+    <form action={featureAdd} className="card mt-3 grid gap-2 p-4 sm:grid-cols-2"><input type="hidden" name="property_id" value={pr.id} /><div><label className="label" htmlFor="fs">Starts</label><input id="fs" name="starts" type="date" className="input" required defaultValue={today} /></div><div><label className="label" htmlFor="fe">Ends</label><input id="fe" name="ends" type="date" className="input" required /></div><div className="sm:col-span-2"><label className="label" htmlFor="fn">Note (internal)</label><input id="fn" name="note" className="input" maxLength={200} /></div><Submit className="btn btn-dark" pending="Adding...">Add featured placement</Submit></form>
+    <p className="mt-3 text-xs text-muted">Minimum rate shown elsewhere comes from live rates.Featured placements must be labelled as featured wherever shown.</p></div></>);
+}

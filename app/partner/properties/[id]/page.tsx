@@ -1,0 +1,67 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { requireSupplier, myProperty } from "@/lib/session";
+import { PROPERTY_TYPES, MEALS, AMENITIES, POLICIES, PROP_STATUS, policyName } from "@/lib/travel";
+import { mediaUrl } from "@/lib/media";
+import Submit from "@/components/Pending";
+import Flash from "@/components/Flash";
+import ImageInput from "@/components/ImageInput";
+import PartnerNav from "@/components/PartnerNav";
+import { saveProperty, addPhoto, delPhoto, saveRoom, delRoom, saveRatePlan, delRatePlan, submitProperty, setPause } from "../../actions";
+export const metadata = { title: "Edit property", robots: { index: false } };
+const ERR: Record<string, string> = { missing: "Fill in the name, address, city and choose valid options.", values: "Check the numbers: GST 0 to 40, valid coordinates and phone.", rights: "Tick the box to confirm you own the rights to the photo.", photos: "You can add up to 20 photos.", rate: "Too many attempts. Please wait.", image: "Upload a JPG, PNG or WebP under 1.5 MB.", noimage: "Choose a photo.", room: "Check the room details: guests cannot be fewer than adults.", many: "Limit reached.", plan: "Check the rate plan details.", failed: "Something went wrong. Please try again.", unapproved: "Your account must be approved first.", status: "This property cannot be submitted right now.", incomplete: "Add at least one photo and one room with a rate plan first.", paused: "Kivora paused this property. Contact support to resume it." };
+const t5 = (v: any, d: string) => (v ? String(v).slice(0, 5) : d);
+export default async function Edit({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string; ok?: string }> }) {
+  const { id } = await params, sp = await searchParams; if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const { sup, approved } = await requireSupplier("/partner/properties/" + id), p = await myProperty(sup.id, id); if (!p) notFound();
+  const [{ data: media }, { data: rooms }] = await Promise.all([db().from("property_media").select("*").eq("property_id", id).order("sort"), db().from("room_types").select("*").eq("property_id", id).order("created_at")]);
+  const { data: plans } = (rooms || []).length ? await db().from("rate_plans").select("*").in("room_type_id", rooms.map((r: any) => r.id)).order("created_at") : { data: [] };
+  const okPlans = (plans || []).filter((x: any) => x.active), ready = (media || []).length > 0 && okPlans.length > 0, locked = p.status === "paused" && !!p.review_note;
+  const F = (l: string, n: string, v: any, x: any = {}) => <div><label className="label" htmlFor={n + id}>{l}</label><input id={n + id} name={n} defaultValue={v ?? ""} className="input" {...x} /></div>;
+  return (<div className="wrap max-w-3xl py-8"><PartnerNav active="Properties" /><p className="text-sm text-muted"><Link href="/partner/properties" className="underline">Properties</Link></p><h1 className="text-3xl">{p.name}</h1>
+    <div className="mt-2 flex flex-wrap items-center gap-2"><span className={`chip ${p.status === "published" ? "chip-ok" : p.status === "rejected" ? "chip-bad" : "chip-warn"}`}>{PROP_STATUS[p.status] || p.status}</span>{p.status === "published" && <Link href={`/stays/${p.slug}`} className="text-sm underline">View public page</Link>}<Link href={`/partner/properties/${id}/rates`} className="btn btn-line btn-sm">Rates and availability</Link></div>
+    {p.review_note && <p className="notice notice-warn mt-3">Note from reviewer: {p.review_note}</p>}<div className="mt-3"><Flash err={sp.e ? ERR[sp.e] || "Something went wrong." : undefined} ok={sp.ok} /></div>
+    <div className="card mt-4 p-4"><p className="font-bold">Go live</p><ul className="mt-2 space-y-1 text-sm"><li>{(media || []).length ? "Done" : "To do"}: at least 1 photo</li><li>{okPlans.length ? "Done" : "To do"}: at least 1 room with a rate plan</li><li>{approved ? "Done" : "To do"}: account approved</li></ul>
+      {["draft", "rejected"].includes(p.status) && <form action={submitProperty} className="mt-3"><input type="hidden" name="id" value={id} /><Submit pending="Submitting...">Submit for review</Submit>{!ready && <p className="mt-1 text-xs text-muted">Complete the list above first.</p>}</form>}
+      {["published", "paused"].includes(p.status) && !locked && <form action={setPause} className="mt-3"><input type="hidden" name="id" value={id} /><Submit pending="Saving...">{p.status === "published" ? "Pause listing (hide from search)" : "Resume listing"}</Submit></form>}
+      {locked && <p className="mt-2 text-sm text-muted">Paused by Kivora. Contact support to resume.</p>}</div>
+    <form action={saveProperty} className="card mt-4 space-y-3 p-4"><input type="hidden" name="id" value={id} /><h2 className="text-xl">Details</h2>
+      {F("Property name", "name", p.name, { required: true, maxLength: 120 })}
+      <div><label className="label" htmlFor={"type" + id}>Type</label><select id={"type" + id} name="type" defaultValue={p.type} className="input">{PROPERTY_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+      <div><label className="label" htmlFor={"d" + id}>Description</label><textarea id={"d" + id} name="description" rows={5} maxLength={3000} defaultValue={p.description ?? ""} className="input" /></div>
+      {F("Address", "address", p.address, { required: true, maxLength: 240 })}
+      <div className="grid grid-cols-2 gap-3">{F("City", "city", p.city, { required: true, maxLength: 80 })}{F("State", "state", p.state, { maxLength: 80 })}</div>
+      <div className="grid grid-cols-2 gap-3">{F("Latitude (optional)", "lat", p.lat, { inputMode: "decimal" })}{F("Longitude (optional)", "lng", p.lng, { inputMode: "decimal" })}</div>
+      {F("Property phone (with country code)", "phone", p.phone, { type: "tel" })}
+      <div className="grid grid-cols-2 gap-3">{F("Check-in time", "checkin_time", t5(p.checkin_time, "14:00"), { type: "time" })}{F("Check-out time", "checkout_time", t5(p.checkout_time, "11:00"), { type: "time" })}</div>
+      <div><label className="label" htmlFor={"m" + id}>Booking mode</label><select id={"m" + id} name="booking_mode" defaultValue={p.booking_mode} className="input"><option value="request">Request: you accept or decline each booking</option><option value="instant">Instant: confirmed after payment</option></select></div>
+      <div><label className="label" htmlFor={"c" + id}>Cancellation policy</label><select id={"c" + id} name="cancel_policy" defaultValue={p.cancel_policy} className="input">{POLICIES.map(([v, l, d]) => <option key={v} value={v}>{l}: {d}</option>)}</select></div>
+      {F("GST % charged on rooms", "tax_percent", p.tax_percent, { inputMode: "decimal", required: true })}<p className="-mt-2 text-xs text-muted">Enter the rate that applies to you. Ask your CA if unsure. Guests see prices including this tax.</p>
+      <div><label className="label" htmlFor={"ch" + id}>Child policy (optional)</label><textarea id={"ch" + id} name="child_policy" rows={2} maxLength={600} defaultValue={p.child_policy ?? ""} className="input" /></div>
+      <div><label className="label" htmlFor={"hr" + id}>House rules (optional)</label><textarea id={"hr" + id} name="house_rules" rows={3} maxLength={1500} defaultValue={p.house_rules ?? ""} className="input" /></div>
+      <fieldset><legend className="label">Amenities</legend><div className="grid grid-cols-2 gap-1 text-sm">{AMENITIES.map((a) => <label key={a} className="flex items-center gap-2"><input type="checkbox" name="amenities" value={a} defaultChecked={(p.amenities || []).includes(a)} />{a}</label>)}</div></fieldset>
+      {F("Direct booking offer (optional)", "direct_deal", p.direct_deal, { maxLength: 160, placeholder: "e.g. 10% off if you book direct" })}
+      <div><label className="label" htmlFor={"dt" + id}>Offer terms</label><textarea id={"dt" + id} name="direct_deal_terms" rows={2} maxLength={600} defaultValue={p.direct_deal_terms ?? ""} className="input" /></div>
+      <Submit pending="Saving...">Save details</Submit></form>
+    <h2 className="mt-8 text-xl">Photos</h2><div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{(media || []).map((m: any) => <div key={m.id} className="card overflow-hidden"><img src={mediaUrl(m.path)} alt={m.alt || ""} className="h-32 w-full object-cover" /><form action={delPhoto} className="p-2"><input type="hidden" name="id" value={id} /><input type="hidden" name="media" value={m.id} /><Submit pending="Deleting...">Delete</Submit></form></div>)}</div>
+    <form action={addPhoto} className="card mt-3 space-y-3 p-4"><input type="hidden" name="id" value={id} /><ImageInput name="image" />{F("Photo description (optional)", "alt", "", { maxLength: 160 })}
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="rights" className="mt-1" required /><span>I own the rights to this photo and allow Kivora Travel to display it.</span></label><Submit pending="Uploading...">Add photo</Submit></form>
+    <h2 className="mt-8 text-xl">Rooms and rate plans</h2>
+    {(rooms || []).map((r: any) => <div key={r.id} className="card mt-3 space-y-3 p-4"><form action={saveRoom} className="space-y-3"><input type="hidden" name="id" value={id} /><input type="hidden" name="room" value={r.id} />
+      {F("Room name", "name", r.name, { required: true, maxLength: 100 })}<div className="grid grid-cols-3 gap-3">{F("Adults", "max_adults", r.max_adults, { type: "number", min: 1, max: 12 })}{F("Max guests", "max_guests", r.max_guests, { type: "number", min: 1, max: 20 })}{F("Units", "units", r.units, { type: "number", min: 1, max: 500 })}</div>
+      <div className="grid grid-cols-2 gap-3">{F("Beds", "beds", r.beds, { maxLength: 100 })}{F("Size (sq m)", "size_sqm", r.size_sqm, { type: "number", min: 1 })}</div>
+      <div><label className="label" htmlFor={"rd" + r.id}>Description</label><textarea id={"rd" + r.id} name="description" rows={2} maxLength={800} defaultValue={r.description ?? ""} className="input" /></div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={r.active} />Active (can be booked)</label><Submit pending="Saving...">Save room</Submit></form>
+      <form action={delRoom}><input type="hidden" name="id" value={id} /><input type="hidden" name="room" value={r.id} /><Submit pending="Deleting...">Delete room</Submit></form>
+      <div className="space-y-2 border-t border-line pt-3"><p className="font-bold">Rate plans</p>{(plans || []).filter((x: any) => x.room_type_id === r.id).map((x: any) => <div key={x.id} className="rounded-lg bg-soft p-3"><form action={saveRatePlan} className="space-y-2"><input type="hidden" name="id" value={id} /><input type="hidden" name="room" value={r.id} /><input type="hidden" name="plan" value={x.id} />
+        {F("Plan name", "name", x.name, { required: true, maxLength: 100 })}<div className="grid grid-cols-2 gap-3"><div><label className="label" htmlFor={"mp" + x.id}>Meals</label><select id={"mp" + x.id} name="meal_plan" defaultValue={x.meal_plan} className="input">{MEALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+        <div><label className="label" htmlFor={"cp" + x.id}>Cancellation</label><select id={"cp" + x.id} name="cancel_policy" defaultValue={x.cancel_policy ?? ""} className="input"><option value="">Same as property ({policyName(p.cancel_policy)})</option>{POLICIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div></div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={x.active} />Active</label><Submit pending="Saving...">Save plan</Submit></form>
+        <form action={delRatePlan} className="mt-2"><input type="hidden" name="id" value={id} /><input type="hidden" name="room" value={r.id} /><input type="hidden" name="plan" value={x.id} /><Submit pending="Deleting...">Delete plan</Submit></form></div>)}
+        <form action={saveRatePlan} className="space-y-2 rounded-lg border border-line p-3"><input type="hidden" name="id" value={id} /><input type="hidden" name="room" value={r.id} /><p className="text-sm font-bold">Add a rate plan</p>{F("Plan name", "name", "", { required: true, maxLength: 100, placeholder: "Standard rate" })}
+        <div className="grid grid-cols-2 gap-3"><select name="meal_plan" className="input" aria-label="Meals">{MEALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><select name="cancel_policy" className="input" aria-label="Cancellation"><option value="">Same as property</option>{POLICIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div><Submit pending="Adding...">Add plan</Submit></form></div></div>)}
+    <form action={saveRoom} className="card mt-3 space-y-3 p-4"><input type="hidden" name="id" value={id} /><p className="font-bold">Add a room type</p>{F("Room name", "name", "", { required: true, maxLength: 100, placeholder: "Double room" })}
+      <div className="grid grid-cols-3 gap-3">{F("Adults", "max_adults", 2, { type: "number", min: 1, max: 12 })}{F("Max guests", "max_guests", 2, { type: "number", min: 1, max: 20 })}{F("Units", "units", 1, { type: "number", min: 1, max: 500 })}</div>
+      <div className="grid grid-cols-2 gap-3">{F("Beds", "beds", "", { maxLength: 100 })}{F("Size (sq m)", "size_sqm", "", { type: "number", min: 1 })}</div><input type="hidden" name="active" value="1" /><Submit pending="Adding...">Add room</Submit></form></div>);
+}
