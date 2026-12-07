@@ -7,7 +7,9 @@ import { dayFmt } from "@/lib/format";
 export const metadata: Metadata = { title: "Travel guides", description: "Sourced, dated travel guides for budget travellers in India." };
 export const dynamic = "force-dynamic";
 const PAGE = 12;
+import { ensureStarterGuides } from "@/lib/guides";
 export default async function Guides({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await ensureStarterGuides();
   const sp = await searchParams, cat = ARTICLE_CATEGORIES.some((c) => c[0] === sp.cat) ? sp.cat! : "", page = Math.max(parseInt(sp.page || "1") || 1, 1), now = new Date().toISOString();
   let q = db().from("articles").select("slug,title,excerpt,category,hero_path,hero_alt,published_at,last_verified", { count: "exact" }).or(`status.eq.published,and(status.eq.scheduled,publish_at.lte.${now})`).order("published_at", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
   if (cat) q = q.eq("category", cat);
