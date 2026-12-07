@@ -1,4 +1,5 @@
-export const PROPERTY_TYPES: [string, string][] = [["homestay", "Homestay"], ["hostel", "Hostel"], ["guesthouse", "Guesthouse"], ["hotel", "Budget hotel"], ["apartment", "Apartment"]];
+export const PROPERTY_TYPES: [string, string][] = [["hotel", "Hotel"], ["resort", "Resort"], ["villa", "Villa"], ["apartment", "Apartment"], ["guesthouse", "Guesthouse"], ["homestay", "Homestay"], ["hostel", "Hostel"]];
+export const LUXURY_TYPES = ["hotel", "resort", "villa"], VALUE_TYPES = ["homestay", "guesthouse", "hostel"];
 export const SUPPLIER_KINDS: [string, string][] = [["hotel", "Hotel"], ["guesthouse", "Guesthouse"], ["hostel", "Hostel"], ["homestay", "Homestay"], ["villa", "Villa"], ["apartment", "Apartment"], ["tour_operator", "Tour operator"], ["taxi_operator", "Taxi operator"], ["car_rental", "Car rental"], ["bus_operator", "Bus operator"], ["travel_partner", "Other travel partner"]];
 export const MEALS: [string, string][] = [["room_only", "Room only"], ["breakfast", "Breakfast included"], ["half_board", "Half board"], ["full_board", "Full board"]];
 export const AMENITIES = ["Wi-Fi", "Air conditioning", "Breakfast", "Parking", "Swimming pool", "Restaurant", "Room service", "Power backup", "Lift", "Kitchen", "Geyser", "TV", "Laundry", "Airport pickup", "Pet friendly", "Family rooms", "Gym", "24-hour front desk"];

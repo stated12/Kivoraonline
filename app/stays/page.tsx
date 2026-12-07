@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import SearchBox from "@/components/SearchBox";
 import StayCard from "@/components/StayCard";
 import { db } from "@/lib/db";
-import { PROPERTY_TYPES, MEALS, isDay, nightsBetween, rupee } from "@/lib/travel";
-export const metadata: Metadata = { title: "Budget stays", description: "Compare affordable homestays, hostels and guesthouses with the total price including taxes." };
+import { PROPERTY_TYPES, LUXURY_TYPES, VALUE_TYPES, MEALS, isDay, nightsBetween, rupee } from "@/lib/travel";
+export const metadata: Metadata = { title: "Stays", description: "Compare hotels, resorts, villas and homestays with the total price including taxes." };
 type SP = Record<string, string | undefined>;
 const PAGE = 12;
 export default async function Stays({ searchParams }: { searchParams: Promise<SP> }) {
@@ -23,9 +23,9 @@ export default async function Stays({ searchParams }: { searchParams: Promise<SP
   return (<div className="wrap py-6">
     <SearchBox v={{ q: sp.q || "", in: ci || "", out: co || "", adults: String(adults) }} />
     <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-      <span className="font-bold">Budget:</span>{[[100000, "₹1,000"], [150000, "₹1,500"], [250000, "₹2,500"], [500000, "₹5,000"]].map(([v, l]) => <Link key={v as number} href={link({ max: String(max === v ? "" : v) || null, page: null })} className={`chip ${max === v ? "chip-ok" : ""}`}>{dated ? "Total " : "Per stay "}under {l}</Link>)}
+      <span className="font-bold">Budget:</span>{[[150000, "₹1,500"], [300000, "₹3,000"], [600000, "₹6,000"], [1000000, "₹10,000"]].map(([v, l]) => <Link key={v as number} href={link({ max: String(max === v ? "" : v) || null, page: null })} className={`chip ${max === v ? "chip-ok" : ""}`}>{dated ? "Total " : "Per stay "}under {l}</Link>)}
       <Link href={link({ free: sp.free === "1" ? null : "1", page: null })} className={`chip ${sp.free === "1" ? "chip-ok" : ""}`}>Free cancellation</Link></div>
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><span className="font-bold">Type:</span>{PROPERTY_TYPES.map(([k, l]) => <Link key={k} href={link({ type: type === k ? null : k, page: null })} className={`chip ${type === k ? "chip-ok" : ""}`}>{l}</Link>)}
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><span className="font-bold">Luxury:</span>{PROPERTY_TYPES.filter((t) => LUXURY_TYPES.includes(t[0])).map(([k, l]) => <Link key={k} href={link({ type: type === k ? null : k, page: null })} className={`chip ${type === k ? "chip-ok" : ""}`}>{l}</Link>)}<span className="font-bold">Smart:</span>{PROPERTY_TYPES.filter((t) => VALUE_TYPES.includes(t[0])).map(([k, l]) => <Link key={k} href={link({ type: type === k ? null : k, page: null })} className={`chip ${type === k ? "chip-ok" : ""}`}>{l}</Link>)}
       <span className="ml-auto"><span className="font-bold">Sort:</span> {[["price", "Lowest price"], ["rating", "Best rated"]].map(([k, l]) => <Link key={k} href={link({ sort: k, page: null })} className={`ml-1 ${sort === k ? "font-extrabold text-brand-dark" : "text-muted"}`}>{l}</Link>)}</span></div>
     {!dated && <p className="mt-3 notice notice-warn">Pick check-in and check-out dates to see the total price including taxes for your stay.</p>}
     {error && <p className="mt-3 notice notice-bad" role="alert">Search is temporarily unavailable. Please try again in a minute.</p>}
